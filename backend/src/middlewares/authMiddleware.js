@@ -4,8 +4,7 @@ import { findUserById } from "../repositories/userRepository.js";
 
 const protect = async (req, res, next) => {
     try {
-        const accessToken = req.cookies.accessToken;
-
+        const { accessToken } = req.cookies;
         if (!accessToken) {
             return res.status(401).json({
                 message: "Not authorized. Please log in."
