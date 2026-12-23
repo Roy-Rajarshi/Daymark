@@ -1,98 +1,118 @@
-import { registerUser,loginUser,saveRefreshToken,refreshUserToken,logoutUser,getAllUsers,deleteUser,getCurrentUser} from "../services/userService.js";
+
+import {
+    registerUser,
+    loginUser,
+    saveRefreshToken,
+    refreshUserToken,
+    logoutUser,
+    getAllUsers,
+    deleteUser,
+    getCurrentUser
+} from "../services/userService.js";
+
 import generateTokens from "../utils/generateTokens.js";
 
-const register = async(req,res)=>{
-    try{
+const isProduction = process.env.NODE_ENV === "production";
+
+const cookieOptions = {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "strict"
+};
+
+const register = async (req, res) => {
+    try {
         const user = await registerUser(req.body);
-    
-    res.status(201).json({
-        message:"User registered successfully",
-        user:{
-            name:user.name,
-            email:user.email,
-            _id:user._id
-        }
-    })
-}catch(error){
-    if(error.name==="ValidationError"){
-        return res.status(400).json({
-            message:error.message
-        });
-    }
-    res.status(error.statusCode||500).json({
-        message:error.message
-    });
-}
-};
 
-const login = async(req,res)=>{
-    try{
-        const {email,password}= req.body;
-
-        const user = await loginUser(email,password);
-        const{accessToken,refreshToken}=generateTokens(user._id);
-        await saveRefreshToken(user._id,refreshToken);
-        res.cookie("accessToken",accessToken,{
-            httpOnly:true,
-            secure:process.env.NODE_ENV==="production",
-            sameSite:"strict",
-            maxAge:15*60*1000
-        });
-        res.cookie("refreshToken",refreshToken,{
-            httpOnly:true,
-            secure:process.env.NODE_ENV==="production",
-            sameSite:"strict",
-            maxAge:7*24*60*60*1000
-        });
-         res.status(200).json({
-            message:"Login Successful.",
-            user:{
-                _id: user._id,
-                name:user.name,
-                email:user.email,
-                role:user.role
+        res.status(201).json({
+            message: "User registered successfully",
+            user: {
+                name: user.name,
+                email: user.email,
+                _id: user._id
             }
-         });
+        });
+    } catch (error) {
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                message: error.message
+            });
+        }
 
-
-    }catch(error){
-        res.status(error.statusCode||500).json({
-            message:error.message
+        res.status(error.statusCode || 500).json({
+            message: error.message
         });
     }
 };
-const refresh = async(req,res)=>{
-    try{
+
+const login = async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        const user = await loginUser(email, password);
+
+        const { accessToken, refreshToken } = generateTokens(user._id);
+
+        await saveRefreshToken(user._id, refreshToken);
+
+        res.cookie("accessToken", accessToken, {
+            ...cookieOptions,
+            maxAge: 15 * 60 * 1000
+        });
+
+        res.cookie("refreshToken", refreshToken, {
+            ...cookieOptions,
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        });
+
+        res.status(200).json({
+            message: "Login Successful.",
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role
+            }
+        });
+
+    } catch (error) {
+        res.status(error.statusCode || 500).json({
+            message: error.message
+        });
+    }
+};
+
+const refresh = async (req, res) => {
+    try {
         const refreshToken = req.cookies.refreshToken;
 
-        if (!refreshToken){
+        if (!refreshToken) {
             return res.status(401).json({
-                message:"Refresh Token not found"
+                message: "Refresh Token not found"
             });
         }
 
         const tokens = await refreshUserToken(refreshToken);
 
-        res.cookie("accessToken",tokens.accessToken,{
-            httpOnly:true,
-            secure:process.env.NODE_ENV==="production",
-            sameSite:"strict",
-            maxAge:15*60*1000
+        res.cookie("accessToken", tokens.accessToken, {
+            ...cookieOptions,
+            maxAge: 15 * 60 * 1000
         });
 
-        res.cookie("refreshToken",tokens.refreshToken,{
-            httpOnly:true,
-            secure:process.env.NODE_ENV==="production",
-            sameSite:"strict",
-            maxAge:7*24*60*60*1000
+        res.cookie("refreshToken", tokens.refreshToken, {
+            ...cookieOptions,
+            maxAge: 7 * 24 * 60 * 60 * 1000
         });
 
         res.status(200).json({
-            message:"Tokens refreshed successfully"
+            message: "Tokens refreshed successfully"
         });
-    }catch(error){
-        res.status(error.statusCode||401).json({
-            message:error.statusCode ? error.message:"Invalid or expired refresh token"
+
+    } catch (error) {
+        res.status(error.statusCode || 401).json({
+            message: error.statusCode
+                ? error.message
+                : "Invalid or expired refresh token"
         });
     }
 };
@@ -105,17 +125,8 @@ const logout = async (req, res) => {
             await logoutUser(refreshToken);
         }
 
-        res.clearCookie("accessToken", {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict"
-        });
-
-        res.clearCookie("refreshToken", {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict"
-        });
+        res.clearCookie("accessToken", cookieOptions);
+        res.clearCookie("refreshToken", cookieOptions);
 
         return res.status(200).json({
             message: "Logged out successfully"
@@ -128,17 +139,17 @@ const logout = async (req, res) => {
     }
 };
 
-const getAll = async(req,res)=>{
-    try{
+const getAll = async (req, res) => {
+    try {
         const users = await getAllUsers();
 
         return res.status(200).json({
             count: users.length,
             users
         });
-    }catch(error){
+    } catch (error) {
         return res.status(error.statusCode || 500).json({
-            message:error.message
+            message: error.message
         });
     }
 };
@@ -175,11 +186,22 @@ const removeUser = async (req, res) => {
 const me = async (req, res) => {
     try {
         const user = await getCurrentUser(req.user.userId);
+
         return res.status(200).json({ user });
+
     } catch (error) {
         return res.status(error.statusCode || 500).json({
             message: error.message
         });
     }
 };
-export {register,login,refresh,logout,getAll,removeUser,me};
+
+export {
+    register,
+    login,
+    refresh,
+    logout,
+    getAll,
+    removeUser,
+    me
+};
